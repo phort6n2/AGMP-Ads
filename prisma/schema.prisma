@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String
+  role          Role      @default(CLIENT)
+  clientId      String?
+  client        Client?   @relation(fields: [clientId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Client {
+  id                    String    @id @default(cuid())
+  name                  String
+  googleAdsCustomerId   String?   // Google Ads Customer ID for this client
+  webhookToken          String    @unique @default(cuid()) // Unique token for webhook identification
+  users                 User[]
+  leads                 Lead[]
+  campaigns             Campaign[]
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Campaign {
+  id                String    @id @default(cuid())
+  googleCampaignId  String    // Google Ads Campaign ID
+  name              String
+  clientId          String
+  client            Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  leads             Lead[]
+  adSpend           Float     @default(0) // Total ad spend for ROAS calculation
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([clientId, googleCampaignId])
+}
+
+model Lead {
+  id                    String          @id @default(cuid())
+  clientId              String
+  client                Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  campaignId            String?
+  campaign              Campaign?       @relation(fields: [campaignId], references: [id])
+
+  // Lead source information
+  source                LeadSource
+  googleClickId         String?         // GCLID for conversion tracking
+  googleAdGroupId       String?
+  googleKeyword         String?
+
+  // Contact information
+  name                  String?
+  email                 String?
+  phone                 String?
+  message               String?
+
+  // Phone call specific fields
+  callDuration          Int?            // Duration in seconds
+  callRecordingUrl      String?
+  callerNumber          String?
+
+  // Lead status and sales tracking
+  status                LeadStatus      @default(NEW)
+  saleAmount            Float?          // Sale amount for ROAS calculation
+  saleDate              DateTime?
+  notes                 String?
+
+  // Google Ads conversion tracking
+  conversionSentAt      DateTime?       // When conversion was sent to Google Ads
+  conversionStatus      ConversionStatus @default(PENDING)
+  conversionError       String?
+
+  // Timestamps
+  leadDate              DateTime        @default(now())
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@index([clientId])
+  @@index([googleClickId])
+  @@index([status])
+  @@index([leadDate])
+}
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum LeadSource {
+  PHONE_CALL
+  LEAD_FORM
+  MANUAL
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum ConversionStatus {
+  PENDING       // Not yet sent to Google Ads
+  SENT          // Successfully sent to Google Ads
+  FAILED        // Failed to send
+  NOT_ELIGIBLE  // No GCLID or not eligible for conversion tracking
+}
